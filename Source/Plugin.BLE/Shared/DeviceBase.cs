@@ -232,10 +232,22 @@ namespace Plugin.BLE.Abstractions
         /// </summary>
         public void ClearServices()
         {
+            CancellationTokenSource source;
             lock (KnownServices)
             {
-                this.CancelEverythingAndReInitialize();
+                var cancellationMaster = (ICancellationMaster)this;
+                source = cancellationMaster.TokenSource;
+                cancellationMaster.TokenSource = new CancellationTokenSource();
                 ClearKnownServices();
+            }
+
+            try
+            {
+                source?.Cancel();
+            }
+            finally
+            {
+                source?.Dispose();
             }
         }
 
