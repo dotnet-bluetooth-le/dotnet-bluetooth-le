@@ -57,9 +57,30 @@ namespace Plugin.BLE.Tests
             pendingDiscovery.SetResult(new[] { staleService });
             var services = await getServicesTask;
 
+            Assert.True(staleService.IsDisposed);
             Assert.Equal(new IService[] { freshService }, services);
             Assert.Equal(new IService[] { freshService }, await device.GetServicesAsync());
             Assert.Equal(2, device.GetServicesNativeCallCount);
+        }
+
+        [Fact(DisplayName = "Overlapping GetServicesAsync calls across a services change should not cache stale services")]
+        public async Task Overlapping_calls_across_ServicesChanged_do_not_cache_stale_services()
+        {
+            var device = new DeviceMock();
+            var staleService = new ServiceMock(device, Guid.NewGuid());
+            var freshService = new ServiceMock(device, Guid.NewGuid());
+            var pendingDiscovery = new TaskCompletionSource<IReadOnlyList<IService>>(TaskCreationOptions.RunContinuationsAsynchronously);
+            device.EnqueueDiscovery(() => pendingDiscovery.Task);
+            device.EnqueueDiscovery(() => Task.FromResult<IReadOnlyList<IService>>(new[] { freshService }));
+
+            var first = device.GetServicesAsync();
+            device.SimulateServicesChanged();
+            var second = device.GetServicesAsync();
+            pendingDiscovery.SetResult(new[] { staleService });
+
+            Assert.Equal(new IService[] { freshService }, await first);
+            Assert.Equal(new IService[] { freshService }, await second);
+            Assert.Equal(new IService[] { freshService }, await device.GetServicesAsync());
         }
     }
 }

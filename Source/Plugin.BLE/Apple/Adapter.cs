@@ -245,7 +245,7 @@ namespace Plugin.BLE.iOS
             }
 
 
-            var device = new Device(this, peripherial, _bleCentralManagerDelegate, peripherial.Name, peripherial.RSSI?.Int32Value ?? 0, new List<AdvertisementRecord>());
+            var device = GetOrCreateDevice(peripherial);
 
             await ConnectToDeviceAsync(device, connectParameters, cancellationToken);
             return device;
@@ -265,7 +265,7 @@ namespace Plugin.BLE.iOS
 
             var nativeDevices = _centralManager.RetrieveConnectedPeripherals(serviceUuids);
 
-            return nativeDevices.Select(d => new Device(this, d, _bleCentralManagerDelegate)).Cast<IDevice>().ToList();
+            return nativeDevices.Select(GetOrCreateDevice).ToList();
         }
 
         public override IReadOnlyList<IDevice> GetKnownDevicesByIds(Guid[] ids)
@@ -278,7 +278,22 @@ namespace Plugin.BLE.iOS
             var nativeDevices = _centralManager.RetrievePeripheralsWithIdentifiers(
                 ids.Select(guid => new NSUuid(guid.ToString())).ToArray());
 
-            return nativeDevices.Select(d => new Device(this, d, _bleCentralManagerDelegate)).Cast<IDevice>().ToList();
+            return nativeDevices.Select(GetOrCreateDevice).ToList();
+        }
+
+        /// <summary>
+        /// Returns the registered wrapper for a connected peripheral (registering it if needed), so it receives
+        /// service changes and is cleaned up on disconnect. Other peripherals get a new, unsubscribed wrapper.
+        /// </summary>
+        private IDevice GetOrCreateDevice(CBPeripheral peripheral)
+        {
+            if (peripheral.State != CBPeripheralState.Connected)
+                return new Device(this, peripheral, _bleCentralManagerDelegate);
+
+            var device = (Device)ConnectedDeviceRegistry.GetOrAdd(ParseDeviceGuid(peripheral).ToString(),
+                _ => new Device(this, peripheral, _bleCentralManagerDelegate));
+            device.AttachServicesChangedHandler();
+            return device;
         }
 
         protected override IReadOnlyList<IDevice> GetBondedDevices()

@@ -124,14 +124,15 @@ namespace Plugin.BLE.Android
                 Trace.Message("[Warning]: Can't discover services {0}. Gatt is null.", Name);
             }
 
-            _servicesChanged = false;
-
             return await TaskBuilder
                 .FromEvent<IReadOnlyList<IService>, EventHandler<ServicesDiscoveredCallbackEventArgs>, EventHandler>(
                     execute: () =>
                     {
+                        // Cleared only when discovery really starts; a Service Changed during discovery sets it again
+                        _servicesChanged = false;
                         if (!_gatt.DiscoverServices())
                         {
+                            _servicesChanged = true;
                             throw new Exception("Could not start service discovery");
                         }
                     },

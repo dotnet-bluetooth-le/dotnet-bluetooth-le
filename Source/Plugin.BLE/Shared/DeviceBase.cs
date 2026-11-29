@@ -61,6 +61,7 @@ namespace Plugin.BLE.Abstractions
         /// </summary>
         protected readonly IAdapter Adapter;
         private readonly List<IService> KnownServices = new List<IService>();
+        private readonly SemaphoreSlim _getServicesLock = new SemaphoreSlim(1, 1);
         private bool _servicesChanged;
 
         /// <summary>
@@ -106,49 +107,60 @@ namespace Plugin.BLE.Abstractions
         /// </summary>
         public async Task<IReadOnlyList<IService>> GetServicesAsync(CancellationToken cancellationToken = default)
         {
-            lock (KnownServices)
+            // One discovery at a time, so an overlapping call cannot reset _servicesChanged for a pending one
+            await _getServicesLock.WaitAsync(cancellationToken);
+            try
             {
-                if (KnownServices.Any())
+                while (true)
                 {
-                    return KnownServices.ToArray();
-                }
-
-                _servicesChanged = false;
-            }
-
-            using (var source = this.GetCombinedSource(cancellationToken))
-            {
-                var services = await GetServicesNativeAsync(cancellationToken);
-
-                lock (KnownServices)
-                {
-                    if (!_servicesChanged)
+                    lock (KnownServices)
                     {
+                        if (KnownServices.Any())
+                        {
+                            return KnownServices.ToArray();
+                        }
+
+                        _servicesChanged = false;
+                    }
+
+                    using (var source = this.GetCombinedSource(cancellationToken))
+                    {
+                        var services = await GetServicesNativeAsync(cancellationToken);
+
+                        lock (KnownServices)
+                        {
+                            if (!_servicesChanged)
+                            {
+                                if (services != null)
+                                    KnownServices.AddRange(services);
+
+                                return KnownServices.ToArray();
+                            }
+                        }
+
                         if (services != null)
-                            KnownServices.AddRange(services);
-
-                        return KnownServices.ToArray();
-                    }
-                }
-
-                if (services != null)
-                {
-                    foreach (var service in services)
-                    {
-                        try
                         {
-                            service.Dispose();
-                        }
-                        catch (Exception ex)
-                        {
-                            Trace.Message("Exception while cleanup of service: {0}", ex.Message);
+                            foreach (var service in services)
+                            {
+                                try
+                                {
+                                    service.Dispose();
+                                }
+                                catch (Exception ex)
+                                {
+                                    Trace.Message("Exception while cleanup of service: {0}", ex.Message);
+                                }
+                            }
                         }
                     }
+
+                    // Services changed during discovery, so the result may be stale: discover again
                 }
             }
-
-            // Services changed during discovery, so the result may be stale: discover again
-            return await GetServicesAsync(cancellationToken);
+            finally
+            {
+                _getServicesLock.Release();
+            }
         }
 
         /// <summary>
