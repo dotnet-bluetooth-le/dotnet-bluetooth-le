@@ -72,12 +72,13 @@ namespace Plugin.BLE.Android
 
         /// <summary>
         /// Set when the remote GATT database has changed; _gatt.Services is then stale until a new discovery.
+        /// Separate from DeviceBase's flag, which is reset before each GetServicesNativeAsync call.
         /// </summary>
-        private bool _servicesChanged;
+        private bool _nativeServicesStale;
 
         internal void ClearKnownServicesInternal()
         {
-            _servicesChanged = true;
+            _nativeServicesStale = true;
             ClearKnownServices();
         }
 
@@ -89,7 +90,7 @@ namespace Plugin.BLE.Android
             }
 
             // _gatt.Services is already populated if device service discovery was already done
-            if (!_servicesChanged && _gatt.Services.Any())
+            if (!_nativeServicesStale && _gatt.Services.Any())
             {
                 return _gatt.Services.Select(service => new Service(service, _gatt, _gattCallback, this)).ToList();
             }
@@ -107,7 +108,7 @@ namespace Plugin.BLE.Android
             var uuid = UUID.FromString(id.ToString("d"));
 
             // _gatt.GetService will directly return if device service discovery was already done
-            var nativeService = _servicesChanged ? null : _gatt.GetService(uuid);
+            var nativeService = _nativeServicesStale ? null : _gatt.GetService(uuid);
             if (nativeService != null)
             {
                 return new Service(nativeService, _gatt, _gattCallback, this);
@@ -129,10 +130,10 @@ namespace Plugin.BLE.Android
                     execute: () =>
                     {
                         // Cleared only when discovery really starts; a Service Changed during discovery sets it again
-                        _servicesChanged = false;
+                        _nativeServicesStale = false;
                         if (!_gatt.DiscoverServices())
                         {
-                            _servicesChanged = true;
+                            _nativeServicesStale = true;
                             throw new Exception("Could not start service discovery");
                         }
                     },
