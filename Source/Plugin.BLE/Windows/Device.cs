@@ -28,6 +28,7 @@ namespace Plugin.BLE.Windows
         /// Set when GattServicesChanged fired; the next service read then bypasses the Windows cache.
         /// </summary>
         private bool _nativeServicesStale;
+        private readonly object _nativeServicesStaleLock = new();
 
         public Device(Adapter adapter, BluetoothLEDevice nativeDevice, int rssi, Guid id,
             IReadOnlyList<AdvertisementRecord> advertisementRecords = null, bool isConnectable = true)
@@ -38,6 +39,7 @@ namespace Plugin.BLE.Windows
             Name = nativeDevice.Name;
             AdvertisementRecords = advertisementRecords;
             IsConnectable = isConnectable;
+            SubscribeToNativeDeviceEvents();
         }
 
         internal void Update(short btAdvRawSignalStrengthInDBm, IReadOnlyList<AdvertisementRecord> advertisementData)
@@ -71,6 +73,16 @@ namespace Plugin.BLE.Windows
             DisposeNativeDevice();
             var bleAddress = Id.ToBleAddress();
             NativeDevice = await BluetoothLEDevice.FromBluetoothAddressAsync(bleAddress);
+            SubscribeToNativeDeviceEvents();
+        }
+
+        private void SubscribeToNativeDeviceEvents()
+        {
+            if (NativeDevice is not null)
+            {
+                NativeDevice.GattServicesChanged -= NativeDevice_GattServicesChanged;
+                NativeDevice.GattServicesChanged += NativeDevice_GattServicesChanged;
+            }
         }
 
         protected override async Task<IReadOnlyList<IService>> GetServicesNativeAsync(CancellationToken cancellationToken)
@@ -78,12 +90,12 @@ namespace Plugin.BLE.Windows
             if (NativeDevice == null)
                 return new List<IService>();
 
-            // Subscribed here (not on connect), so devices already connected by the OS are covered too
-            NativeDevice.GattServicesChanged -= NativeDevice_GattServicesChanged;
-            NativeDevice.GattServicesChanged += NativeDevice_GattServicesChanged;
-
-            var uncached = _nativeServicesStale;
-            _nativeServicesStale = false;
+            bool uncached;
+            lock (_nativeServicesStaleLock)
+            {
+                uncached = _nativeServicesStale;
+                _nativeServicesStale = false;
+            }
             GattDeviceServicesResult result;
             try
             {
@@ -92,7 +104,10 @@ namespace Plugin.BLE.Windows
             }
             catch
             {
-                _nativeServicesStale |= uncached;
+                lock (_nativeServicesStaleLock)
+                {
+                    _nativeServicesStale |= uncached;
+                }
                 throw;
             }
 
@@ -240,7 +255,10 @@ namespace Plugin.BLE.Windows
         private void NativeDevice_GattServicesChanged(BluetoothLEDevice sender, object args)
         {
             Trace.Message("NativeDevice_GattServicesChanged: clearing known services");
-            _nativeServicesStale = true;
+            lock (_nativeServicesStaleLock)
+            {
+                _nativeServicesStale = true;
+            }
             ClearKnownServices();
         }
 

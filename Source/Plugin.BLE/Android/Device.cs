@@ -129,16 +129,20 @@ namespace Plugin.BLE.Android
                 .FromEvent<IReadOnlyList<IService>, EventHandler<ServicesDiscoveredCallbackEventArgs>, EventHandler>(
                     execute: () =>
                     {
-                        // Cleared only when discovery really starts; a Service Changed during discovery sets it again
-                        _nativeServicesStale = false;
                         if (!_gatt.DiscoverServices())
                         {
-                            _nativeServicesStale = true;
                             throw new Exception("Could not start service discovery");
                         }
                     },
                     getCompleteHandler: (complete, reject) => ((sender, args) =>
                     {
+                        if (args.Status != GattStatus.Success)
+                        {
+                            reject(new Exception($"Service discovery failed with GATT status {args.Status}."));
+                            return;
+                        }
+
+                        _nativeServicesStale = false;
                         if (_gatt.Services == null)
                         {
                             complete(new List<IService>());
