@@ -162,7 +162,7 @@ namespace Plugin.BLE.iOS
             // CBCharacteristicWriteType is an Enum; so else path is always WithoutResponse.
             else
             {
-                if (OperatingSystem.IsIOSVersionAtLeast(11) || OperatingSystem.IsTvOSVersionAtLeast(11) || OperatingSystem.IsMacCatalystVersionAtLeast(11)
+                if ((OperatingSystem.IsIOSVersionAtLeast(11) || OperatingSystem.IsTvOSVersionAtLeast(11) || OperatingSystem.IsMacCatalystVersionAtLeast(11))
                     && _parentDevice.CanSendWriteWithoutResponse)
                 {
                     task = TaskBuilder.FromEvent<int, EventHandler, EventHandler<CBPeripheralErrorEventArgs>>(
