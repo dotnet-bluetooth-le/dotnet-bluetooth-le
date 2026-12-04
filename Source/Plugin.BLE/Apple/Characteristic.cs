@@ -188,6 +188,7 @@ namespace Plugin.BLE.iOS
                     token: cancellationToken).ConfigureAwait(false);
                 }
 
+                cancellationToken.ThrowIfCancellationRequested();
                 task = Task.FromResult(0);
             }
 
