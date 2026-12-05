@@ -166,15 +166,21 @@ namespace Plugin.BLE.iOS
                     && !_parentDevice.CanSendWriteWithoutResponse)
                 {
                     // The send buffer is full: wait until CoreBluetooth signals readiness before submitting the write.
+                    Action<int> completeWait = null;
                     await TaskBuilder.FromEvent<int, EventHandler, EventHandler<CBPeripheralErrorEventArgs>>(
                     execute: () =>
                     {
                         if (_parentDevice.State != CBPeripheralState.Connected)
                             throw exception;
+
+                        // Recheck after the handlers are registered, in case readiness arrived in the meantime.
+                        if (_parentDevice.CanSendWriteWithoutResponse)
+                            completeWait?.Invoke(0);
                     },
-                    getCompleteHandler: (complete, reject) => (sender, args) =>
+                    getCompleteHandler: (complete, reject) =>
                     {
-                        complete(0);
+                        completeWait = complete;
+                        return (sender, args) => complete(0);
                     },
                     subscribeComplete: handler => _parentDevice.IsReadyToSendWriteWithoutResponse += handler,
                     unsubscribeComplete: handler => _parentDevice.IsReadyToSendWriteWithoutResponse -= handler,
