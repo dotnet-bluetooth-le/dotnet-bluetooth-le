@@ -127,7 +127,7 @@ namespace Plugin.BLE.iOS
 					token: cancellationToken);
         }
 
-        protected override Task<int> WriteNativeAsync(byte[] data, CharacteristicWriteType writeType, CancellationToken cancellationToken)
+        protected override async Task<int> WriteNativeAsync(byte[] data, CharacteristicWriteType writeType, CancellationToken cancellationToken)
         {
             var exception = new Exception($"Device {Service.Device.Id} disconnected while writing characteristic with {Id}.");
 
@@ -162,18 +162,25 @@ namespace Plugin.BLE.iOS
             // CBCharacteristicWriteType is an Enum; so else path is always WithoutResponse.
             else
             {
-                if (OperatingSystem.IsIOSVersionAtLeast(11) || OperatingSystem.IsTvOSVersionAtLeast(11) || OperatingSystem.IsMacCatalystVersionAtLeast(11)
-                    && _parentDevice.CanSendWriteWithoutResponse)
+                if ((OperatingSystem.IsIOSVersionAtLeast(11) || OperatingSystem.IsTvOSVersionAtLeast(11) || OperatingSystem.IsMacCatalystVersionAtLeast(11))
+                    && !_parentDevice.CanSendWriteWithoutResponse)
                 {
-                    task = TaskBuilder.FromEvent<int, EventHandler, EventHandler<CBPeripheralErrorEventArgs>>(
+                    // The send buffer is full: wait until CoreBluetooth signals readiness before submitting the write.
+                    Action<int> completeWait = null;
+                    await TaskBuilder.FromEvent<int, EventHandler, EventHandler<CBPeripheralErrorEventArgs>>(
                     execute: () =>
                     {
                         if (_parentDevice.State != CBPeripheralState.Connected)
                             throw exception;
+
+                        // Recheck after the handlers are registered, in case readiness arrived in the meantime.
+                        if (_parentDevice.CanSendWriteWithoutResponse)
+                            completeWait?.Invoke(0);
                     },
-                    getCompleteHandler: (complete, reject) => (sender, args) =>
+                    getCompleteHandler: (complete, reject) =>
                     {
-                        complete(0);
+                        completeWait = complete;
+                        return (sender, args) => complete(0);
                     },
                     subscribeComplete: handler => _parentDevice.IsReadyToSendWriteWithoutResponse += handler,
                     unsubscribeComplete: handler => _parentDevice.IsReadyToSendWriteWithoutResponse -= handler,
@@ -184,18 +191,22 @@ namespace Plugin.BLE.iOS
                     }),
                     subscribeReject: handler => _bleCentralManagerDelegate.DisconnectedPeripheral += handler,
                     unsubscribeReject: handler => _bleCentralManagerDelegate.DisconnectedPeripheral -= handler,
-                    token: cancellationToken);
+                    token: cancellationToken).ConfigureAwait(false);
                 }
-                else
-                {
-                    task = Task.FromResult(0);
-                }
+
+                cancellationToken.ThrowIfCancellationRequested();
+
+                // The connection may have dropped while waiting for readiness.
+                if (_parentDevice.State != CBPeripheralState.Connected)
+                    throw exception;
+
+                task = Task.FromResult(0);
             }
 
             var nsdata = NSData.FromArray(data);
             _parentDevice.WriteValue(nsdata, NativeCharacteristic, writeType.ToNative());
 
-            return task;
+            return await task.ConfigureAwait(false);
         }
 
         protected override Task StartUpdatesNativeAsync(CancellationToken cancellationToken)
