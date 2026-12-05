@@ -127,7 +127,7 @@ namespace Plugin.BLE.iOS
 					token: cancellationToken);
         }
 
-        protected override Task<int> WriteNativeAsync(byte[] data, CharacteristicWriteType writeType, CancellationToken cancellationToken)
+        protected override async Task<int> WriteNativeAsync(byte[] data, CharacteristicWriteType writeType, CancellationToken cancellationToken)
         {
             var exception = new Exception($"Device {Service.Device.Id} disconnected while writing characteristic with {Id}.");
 
@@ -163,9 +163,10 @@ namespace Plugin.BLE.iOS
             else
             {
                 if ((OperatingSystem.IsIOSVersionAtLeast(11) || OperatingSystem.IsTvOSVersionAtLeast(11) || OperatingSystem.IsMacCatalystVersionAtLeast(11))
-                    && _parentDevice.CanSendWriteWithoutResponse)
+                    && !_parentDevice.CanSendWriteWithoutResponse)
                 {
-                    task = TaskBuilder.FromEvent<int, EventHandler, EventHandler<CBPeripheralErrorEventArgs>>(
+                    // The send buffer is full: wait until CoreBluetooth signals readiness before submitting the write.
+                    await TaskBuilder.FromEvent<int, EventHandler, EventHandler<CBPeripheralErrorEventArgs>>(
                     execute: () =>
                     {
                         if (_parentDevice.State != CBPeripheralState.Connected)
@@ -184,18 +185,16 @@ namespace Plugin.BLE.iOS
                     }),
                     subscribeReject: handler => _bleCentralManagerDelegate.DisconnectedPeripheral += handler,
                     unsubscribeReject: handler => _bleCentralManagerDelegate.DisconnectedPeripheral -= handler,
-                    token: cancellationToken);
+                    token: cancellationToken).ConfigureAwait(false);
                 }
-                else
-                {
-                    task = Task.FromResult(0);
-                }
+
+                task = Task.FromResult(0);
             }
 
             var nsdata = NSData.FromArray(data);
             _parentDevice.WriteValue(nsdata, NativeCharacteristic, writeType.ToNative());
 
-            return task;
+            return await task.ConfigureAwait(false);
         }
 
         protected override Task StartUpdatesNativeAsync(CancellationToken cancellationToken)
