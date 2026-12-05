@@ -195,6 +195,11 @@ namespace Plugin.BLE.iOS
                 }
 
                 cancellationToken.ThrowIfCancellationRequested();
+
+                // The connection may have dropped while waiting for readiness.
+                if (_parentDevice.State != CBPeripheralState.Connected)
+                    throw exception;
+
                 task = Task.FromResult(0);
             }
 
