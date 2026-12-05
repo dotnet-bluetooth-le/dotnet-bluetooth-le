@@ -2,6 +2,10 @@
 
 ## 3.3 .NET 10
 
+### 3.3.0-beta.4
+- #1015 Support API level 33 overrides for memory save characteristic values
+- #1018 Fix operator precedence problem in Characteristic.WriteNativeAsync on iOS (fixes #1017)
+
 ### 3.3.0-beta.3
 - #1007 Reset scan state when native scan startup fails (fixes #619)
 - #1011 Prevent Windows BLE disconnect callback hangs (fixes #1009)
