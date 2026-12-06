@@ -1,4 +1,4 @@
-﻿using System;
+using System;
 using System.Collections.Generic;
 using System.Linq;
 using System.Threading;
@@ -138,9 +138,7 @@ namespace Plugin.BLE.Abstractions
             return services.ToList().FirstOrDefault(x => x.Id == id);
         }
 
-        /// <summary>
-        /// Requests a MTU update and fires an "Exchange MTU Request" on the ble stack.
-        /// </summary>
+        /// <inheritdoc/>
         public async Task<int> RequestMtuAsync(int requestValue, CancellationToken cancellationToken = default)
         {
             return await RequestMtuNativeAsync(requestValue, cancellationToken);
