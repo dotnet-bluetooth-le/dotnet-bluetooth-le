@@ -80,6 +80,6 @@
 
 	<ItemGroup>
 	  <PackageReference Include="MvvmCross" Version="10.1.2" />
-	  <PackageReference Include="Microsoft.Extensions.Logging.Debug" Version="10.0.2" />
+	  <PackageReference Include="Microsoft.Extensions.Logging.Debug" Version="11.0.0" />
 	</ItemGroup>
 </Project>
