@@ -6,7 +6,7 @@
 version: 2
 updates:
   - package-ecosystem: "nuget"  # NuGet packages
-    directory: "/"              # location of package manifests
+    directory: "/Source"        # location of the solution and package manifests
     schedule:
       interval: "weekly"
   - package-ecosystem: "dotnet-sdk" # .NET SDK versions
