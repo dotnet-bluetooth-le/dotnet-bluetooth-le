@@ -1,4 +1,4 @@
-﻿using System;
+using System;
 using System.Collections.Generic;
 using System.Threading;
 using System.Threading.Tasks;
@@ -81,17 +81,19 @@ namespace Plugin.BLE.Abstractions.Contracts
         Task<bool> UpdateRssiAsync(CancellationToken cancellationToken = default);
 
         /// <summary>
-        /// Requests a MTU update and fires an "Exchange MTU Request" on the ble stack.
-        /// Be aware that the resulting MTU value will be negotiated between master and slave using your requested value for the negotiation.
+        /// Requests an MTU update where the platform supports it, and returns the platform-specific MTU or maximum write size value.
+        /// See the remarks for the exact behavior and meaning of the returned value on each platform.
         /// </summary>
         /// <remarks>
         /// Important: 
         /// On Android: This function will only work with API level 21 and higher. On earlier API levels it will return a default value. Starting from API level 34, this always requests an MTU of 517 (and the requested value is ignored).
-        /// On iOS: Requesting MTU sizes is not supported by iOS. The function will return the current negotiated MTU between master / slave.
-        /// On Windows: Requesting MTU sizes is not directly supported. Windows will always try and negotiate the maximum MTU between master / slave. The function will return the current negotiated MTU between master / slave.
+        /// On iOS: Requesting MTU sizes is not supported by iOS. The function returns the maximum write value length for a write without response, not the negotiated ATT MTU.
+        /// On Windows: Requesting MTU sizes is not directly supported. Windows will always try and negotiate the maximum MTU between master / slave. The function returns <c>GattSession.MaxPduSize</c>.
+        /// The return value is platform-specific: Android returns the negotiated ATT MTU, while iOS returns the maximum write value length for a write without response rather than an ATT MTU.
+        /// Requesting or reading a larger MTU does not make <see cref="ICharacteristic.WriteAsync"/> split the supplied data into multiple writes. See <see cref="ICharacteristic.WriteAsync"/> for the payload-size limit.
         /// </remarks>
         /// <returns>
-        /// A task that represents the asynchronous operation. The result contains the negotiated MTU size between master and slave</returns>
+        /// A task that represents the asynchronous operation. The result contains the negotiated MTU size or platform-specific maximum write/PDU value described above.</returns>
         /// <param name="requestValue">The requested MTU</param>
         /// <param name="cancellationToken">The token to monitor for cancellation requests. The default value is None.</param>
         Task<int> RequestMtuAsync(int requestValue, CancellationToken cancellationToken = default);

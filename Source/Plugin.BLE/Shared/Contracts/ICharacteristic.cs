@@ -97,6 +97,11 @@ namespace Plugin.BLE.Abstractions.Contracts
         /// </returns>
         /// <exception cref="InvalidOperationException">Thrown if characteristic doesn't support write. See: <see cref="CanWrite"/></exception>
         /// <exception cref="ArgumentNullException">Thrwon if <paramref name="data"/> is null.</exception>
+        /// <remarks>
+        /// This method performs one write and does not split <paramref name="data"/> into MTU-sized chunks. Ensure that the payload fits the current maximum write length before calling it.
+        /// On platforms where <see cref="IDevice.RequestMtuAsync"/> returns the negotiated ATT MTU (Android), or the maximum ATT PDU size (<c>GattSession.MaxPduSize</c> on Windows, which equals the ATT MTU), a single ATT write can carry at most <c>MTU - 3</c> bytes of characteristic value (the ATT operation uses a three-byte header). This limit applies to both write with response and write without response.
+        /// For larger values, split the data according to your device protocol or use a platform-supported long-write mechanism. On iOS, the value returned by <see cref="IDevice.RequestMtuAsync"/> is already the maximum write value length for a write without response, so do not subtract the header again; for write with response, obtain the limit from the platform (<c>maximumWriteValueLength</c> for that write type).
+        /// </remarks>
         Task<int> WriteAsync(byte[] data, CancellationToken cancellationToken = default);
 
         /// <summary>
