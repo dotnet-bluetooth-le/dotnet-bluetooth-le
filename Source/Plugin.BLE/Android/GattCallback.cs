@@ -167,7 +167,7 @@ namespace Plugin.BLE.Android
 
             Trace.Message("OnServicesDiscovered: {0}", status.ToString());
 
-            ServicesDiscovered?.Invoke(this, new ServicesDiscoveredCallbackEventArgs());
+            ServicesDiscovered?.Invoke(this, new ServicesDiscoveredCallbackEventArgs(status));
         }
 
         public override void OnCharacteristicRead(BluetoothGatt gatt, BluetoothGattCharacteristic characteristic, GattStatus status)
@@ -270,6 +270,15 @@ namespace Plugin.BLE.Android
             Trace.Message("OnDescriptorRead: {0}", descriptor.GetValue()?.ToHexString());
 
             DescriptorValueRead?.Invoke(this, new DescriptorCallbackEventArgs(descriptor, GetExceptionFromGattStatus(status)));
+        }
+
+        public override void OnServiceChanged(BluetoothGatt gatt)
+        {
+            base.OnServiceChanged(gatt);
+
+            Trace.Message("OnServiceChanged: clearing known services");
+
+            _device.ClearKnownServicesInternal();
         }
 
         private Exception GetExceptionFromGattStatus(GattStatus status)
