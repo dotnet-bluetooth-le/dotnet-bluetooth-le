@@ -81,8 +81,8 @@ namespace Plugin.BLE.Abstractions.Contracts
         Task<bool> UpdateRssiAsync(CancellationToken cancellationToken = default);
 
         /// <summary>
-        /// Requests a MTU update and fires an "Exchange MTU Request" on the ble stack.
-        /// Be aware that the resulting MTU value will be negotiated between master and slave using your requested value for the negotiation.
+        /// Requests an MTU update where the platform supports it, and returns the platform-specific MTU or maximum write size value.
+        /// See the remarks for the exact behavior and meaning of the returned value on each platform.
         /// </summary>
         /// <remarks>
         /// Important: 
