@@ -24,6 +24,12 @@ namespace Plugin.BLE.Windows
         private GattSession gattSession = null;
         private bool isDisposed = false;
 
+        /// <summary>
+        /// Set when GattServicesChanged fired; the next service read then bypasses the Windows cache.
+        /// </summary>
+        private bool _nativeServicesStale;
+        private readonly object _nativeServicesStaleLock = new();
+
         public Device(Adapter adapter, BluetoothLEDevice nativeDevice, int rssi, Guid id,
             IReadOnlyList<AdvertisementRecord> advertisementRecords = null, bool isConnectable = true)
             : base(adapter, nativeDevice)
@@ -33,6 +39,7 @@ namespace Plugin.BLE.Windows
             Name = nativeDevice.Name;
             AdvertisementRecords = advertisementRecords;
             IsConnectable = isConnectable;
+            SubscribeToNativeDeviceEvents();
         }
 
         internal void Update(short btAdvRawSignalStrengthInDBm, IReadOnlyList<AdvertisementRecord> advertisementData)
@@ -55,6 +62,7 @@ namespace Plugin.BLE.Windows
         {
             if (NativeDevice is not null)
             {
+                NativeDevice.GattServicesChanged -= NativeDevice_GattServicesChanged;
                 NativeDevice.Dispose();
                 NativeDevice = null;
             }
@@ -65,6 +73,16 @@ namespace Plugin.BLE.Windows
             DisposeNativeDevice();
             var bleAddress = Id.ToBleAddress();
             NativeDevice = await BluetoothLEDevice.FromBluetoothAddressAsync(bleAddress);
+            SubscribeToNativeDeviceEvents();
+        }
+
+        private void SubscribeToNativeDeviceEvents()
+        {
+            if (NativeDevice is not null)
+            {
+                NativeDevice.GattServicesChanged -= NativeDevice_GattServicesChanged;
+                NativeDevice.GattServicesChanged += NativeDevice_GattServicesChanged;
+            }
         }
 
         protected override async Task<IReadOnlyList<IService>> GetServicesNativeAsync(CancellationToken cancellationToken)
@@ -72,8 +90,26 @@ namespace Plugin.BLE.Windows
             if (NativeDevice == null)
                 return new List<IService>();
 
-            var result = await NativeDevice.GetGattServicesAsync(BleImplementation.CacheModeGetServices);
-            result?.ThrowIfError();
+            bool uncached;
+            lock (_nativeServicesStaleLock)
+            {
+                uncached = _nativeServicesStale;
+                _nativeServicesStale = false;
+            }
+            GattDeviceServicesResult result;
+            try
+            {
+                result = await NativeDevice.GetGattServicesAsync(uncached ? BluetoothCacheMode.Uncached : BleImplementation.CacheModeGetServices);
+                result?.ThrowIfError();
+            }
+            catch
+            {
+                lock (_nativeServicesStaleLock)
+                {
+                    _nativeServicesStale |= uncached;
+                }
+                throw;
+            }
 
             return result?.Services?
                 .Select(nativeService => new Service(nativeService, this))
@@ -214,6 +250,16 @@ namespace Plugin.BLE.Windows
         private void GattSession_MaxPduSizeChanged(GattSession sender, object args)
         {
             Trace.Message("GattSession_MaxPduSizeChanged: {0}", sender.MaxPduSize);
+        }
+
+        private void NativeDevice_GattServicesChanged(BluetoothLEDevice sender, object args)
+        {
+            Trace.Message("NativeDevice_GattServicesChanged: clearing known services");
+            lock (_nativeServicesStaleLock)
+            {
+                _nativeServicesStale = true;
+            }
+            ClearKnownServices();
         }
 
         public void DisconnectInternal()
