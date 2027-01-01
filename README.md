@@ -13,6 +13,13 @@ Build status: [![Build status](https://github.com/dotnet-bluetooth-le/dotnet-blu
 
 The following tables list the targeted (and minimum) API versions per platform and .NET version for each release.
 
+### v3.4 (upcoming)
+
+|         | Android   | iOS         | macOS       | Windows       |
+| ------- | --------- | ----------- | ----------- | ------------- |
+| .NET 11 | 37.2 (24) | 27.3 (15.0) | 27.3 (17.0) | 19041 (17763) |
+| .NET 10 | 36.1 (21) | 27.2 (12.2) | 27.2 (15.0) | 19041 (17763) |
+
 ### v3.3
 
 |         | Android   | iOS         | macOS       | Windows       |
