@@ -152,6 +152,21 @@ namespace Plugin.BLE.Android
             if (connectParameters.CheckIsLeDeviceType && !NativeDevice.SupportsBLE())
                 throw new DeviceConnectionException(Id, Name, $"[Device] Device {Id} does not support BLE, type is {NativeDevice.Type}. You can disable this check, see more info in ConnectParameters.CheckIsLeDeviceType description.");
 
+#if NET11_0_OR_GREATER
+            if (OperatingSystem.IsAndroidVersionAtLeast(37))
+            {
+                // Match the legacy overloads, including their disabled automatic MTU negotiation.
+                var settings = new BluetoothGattConnectionSettings.Builder()
+                    .SetAutoConnectEnabled(connectParameters.AutoConnect)
+                    .SetTransport((int)(connectParameters.ForceBleTransport ? BluetoothTransports.Le : BluetoothTransports.Auto))
+                    .SetAutomaticMtuEnabled(false)
+                    .Build();
+                var connectGatt = NativeDevice.ConnectGatt(settings, GattCallbackExecutor.Instance, _gattCallback);
+                _connectCancellationTokenRegistration.Dispose();
+                _connectCancellationTokenRegistration = cancellationToken.Register(() => DisconnectAndClose(connectGatt));
+            }
+            else
+#endif
             if (connectParameters.ForceBleTransport)
             {
                 ConnectToGattForceBleTransportAPI(connectParameters.AutoConnect, cancellationToken);
@@ -164,6 +179,16 @@ namespace Plugin.BLE.Android
             }
         }
 
+#if NET11_0_OR_GREATER
+        // The legacy overloads execute callbacks directly on the Bluetooth callback thread.
+        private sealed class GattCallbackExecutor : Java.Lang.Object, Java.Util.Concurrent.IExecutor
+        {
+            public static readonly GattCallbackExecutor Instance = new GattCallbackExecutor();
+
+            public void Execute(Java.Lang.IRunnable command) => command.Run();
+        }
+#endif
+
         public Task BondAsync()
         {
             _bondCompleteTaskCompletionSource = new TaskCompletionSource<bool>();
@@ -171,6 +196,9 @@ namespace Plugin.BLE.Android
             return _bondCompleteTaskCompletionSource.Task;
         }
 
+#if NET11_0_OR_GREATER
+        [System.Runtime.Versioning.UnsupportedOSPlatform("android37.0")]
+#endif
         private void ConnectToGattForceBleTransportAPI(bool autoconnect, CancellationToken cancellationToken)
         {
             //This parameter is present from API 18 but only public from API 23
